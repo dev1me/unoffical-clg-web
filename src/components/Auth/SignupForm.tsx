@@ -1,3 +1,4 @@
+// src/components/Auth/SignupForm.tsx
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -12,10 +13,10 @@ const signupSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters'),
   confirmPassword: z.string(),
   branch: z.string().min(1, 'Please select a branch'),
-  year: z.number().min(1).max(4)
+  year: z.number().min(1, 'Select your year').max(4, 'Select a valid year'),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
-  path: ["confirmPassword"],
+  path: ['confirmPassword'],
 });
 
 type SignupFormData = z.infer<typeof signupSchema>;
@@ -28,7 +29,7 @@ const branches = [
   'Electrical Engineering',
   'Information Technology',
   'Chemical Engineering',
-  'Biotechnology'
+  'Biotechnology',
 ];
 
 const SignupForm: React.FC = () => {
@@ -39,7 +40,8 @@ const SignupForm: React.FC = () => {
   const navigate = useNavigate();
 
   const { register, handleSubmit, formState: { errors }, setError } = useForm<SignupFormData>({
-    resolver: zodResolver(signupSchema)
+    resolver: zodResolver(signupSchema),
+    defaultValues: { year: 1 }, // avoid undefined
   });
 
   const onSubmit = async (data: SignupFormData) => {
@@ -48,11 +50,11 @@ const SignupForm: React.FC = () => {
       await signup(data.email, data.password, {
         name: data.name,
         branch: data.branch,
-        year: data.year
+        year: data.year,
       });
       navigate('/dashboard');
-    } catch (error: any) {
-      setError('root', { message: error.message });
+    } catch (err: any) {
+      setError('root', { message: err.message || 'Signup failed' });
     } finally {
       setLoading(false);
     }
@@ -63,9 +65,7 @@ const SignupForm: React.FC = () => {
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
           <h2 className="mt-6 text-3xl font-bold text-gray-900">Create Account</h2>
-          <p className="mt-2 text-sm text-gray-600">
-            Join your college community today
-          </p>
+          <p className="mt-2 text-sm text-gray-600">Join your college community today</p>
         </div>
 
         <div className="bg-white rounded-lg shadow-lg p-8">
@@ -76,10 +76,9 @@ const SignupForm: React.FC = () => {
               </div>
             )}
 
+            {/* Name */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Full Name
-              </label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Full Name</label>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
                 <input
@@ -89,15 +88,12 @@ const SignupForm: React.FC = () => {
                   placeholder="Enter your full name"
                 />
               </div>
-              {errors.name && (
-                <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>
-              )}
+              {errors.name && <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>}
             </div>
 
+            {/* Email */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Email Address
-              </label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Email Address</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
                 <input
@@ -107,16 +103,13 @@ const SignupForm: React.FC = () => {
                   placeholder="Enter your email"
                 />
               </div>
-              {errors.email && (
-                <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
-              )}
+              {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>}
             </div>
 
+            {/* Branch & Year */}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Branch
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Branch</label>
                 <div className="relative">
                   <GraduationCap className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
                   <select
@@ -129,38 +122,30 @@ const SignupForm: React.FC = () => {
                     ))}
                   </select>
                 </div>
-                {errors.branch && (
-                  <p className="mt-1 text-sm text-red-600">{errors.branch.message}</p>
-                )}
+                {errors.branch && <p className="mt-1 text-sm text-red-600">{errors.branch.message}</p>}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Year
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Year</label>
                 <div className="relative">
                   <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
                   <select
                     {...register('year', { valueAsNumber: true })}
                     className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   >
-                    <option value="">Year</option>
                     <option value={1}>1st Year</option>
                     <option value={2}>2nd Year</option>
                     <option value={3}>3rd Year</option>
                     <option value={4}>4th Year</option>
                   </select>
                 </div>
-                {errors.year && (
-                  <p className="mt-1 text-sm text-red-600">{errors.year.message}</p>
-                )}
+                {errors.year && <p className="mt-1 text-sm text-red-600">{errors.year.message}</p>}
               </div>
             </div>
 
+            {/* Password */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Password
-              </label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Password</label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
                 <input
@@ -177,15 +162,12 @@ const SignupForm: React.FC = () => {
                   {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
               </div>
-              {errors.password && (
-                <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
-              )}
+              {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>}
             </div>
 
+            {/* Confirm Password */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Confirm Password
-              </label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Confirm Password</label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
                 <input
@@ -202,9 +184,7 @@ const SignupForm: React.FC = () => {
                   {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
               </div>
-              {errors.confirmPassword && (
-                <p className="mt-1 text-sm text-red-600">{errors.confirmPassword.message}</p>
-              )}
+              {errors.confirmPassword && <p className="mt-1 text-sm text-red-600">{errors.confirmPassword.message}</p>}
             </div>
 
             <button
