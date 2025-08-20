@@ -1,86 +1,87 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import Layout from './components/Layout/Layout';
-import Landing from './pages/Landing';
+import { AuthProvider } from './contexts/AuthContext';
+import ProtectedRoute from './components/Auth/ProtectedRoute';
+import LoginForm from './components/Auth/LoginForm';
+import SignupForm from './components/Auth/SignupForm';
+import ProfileSetup from './components/Profile/ProfileSetup';
 import Dashboard from './pages/Dashboard';
-import Notices from './pages/Notices';
-import Forums from './pages/Forums';
-import Resources from './pages/Resources';
-import Events from './pages/Events';
+import Layout from './components/Layout/Layout';
 
 function App() {
   return (
-    <Router>
-      <Routes>
-        <Route path="/" element={<Landing />} />
-        <Route path="/dashboard" element={
-          <Layout>
-            <Dashboard />
-          </Layout>
-        } />
-        <Route path="/notices" element={
-          <Layout>
-            <Notices />
-          </Layout>
-        } />
-        <Route path="/forums" element={
-          <Layout>
-            <Forums />
-          </Layout>
-        } />
-        <Route path="/resources" element={
-          <Layout>
-            <Resources />
-          </Layout>
-        } />
-        <Route path="/events" element={
-          <Layout>
-            <Events />
-          </Layout>
-        } />
-        <Route path="/clubs" element={
-          <Layout>
-            <div className="text-center py-12">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Clubs & Societies</h2>
-              <p className="text-gray-600">Coming soon! Join and manage student organizations.</p>
-            </div>
-          </Layout>
-        } />
-        <Route path="/marketplace" element={
-          <Layout>
-            <div className="text-center py-12">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Marketplace</h2>
-              <p className="text-gray-600">Coming soon! Buy and sell items with fellow students.</p>
-            </div>
-          </Layout>
-        } />
-        <Route path="/placements" element={
-          <Layout>
-            <div className="text-center py-12">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Placement Corner</h2>
-              <p className="text-gray-600">Coming soon! Get placement insights and opportunities.</p>
-            </div>
-          </Layout>
-        } />
-        <Route path="/map" element={
-          <Layout>
-            <div className="text-center py-12">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Campus Map</h2>
-              <p className="text-gray-600">Coming soon! Navigate your campus with ease.</p>
-            </div>
-          </Layout>
-        } />
-        <Route path="/voting" element={
-          <Layout>
-            <div className="text-center py-12">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Online Voting</h2>
-              <p className="text-gray-600">Coming soon! Participate in college elections and polls.</p>
-            </div>
-          </Layout>
-        } />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Router>
+    <AuthProvider>
+      <Router>
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/login" element={<LoginForm />} />
+          <Route path="/signup" element={<SignupForm />} />
+          
+          <Route path="/dashboard" element={
+            <ProtectedRoute>
+              <Layout>
+                <Dashboard />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/profile" element={
+            <ProtectedRoute>
+              <Layout>
+                <ProfileSetup />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          
+          {/* Placeholder routes for future features */}
+          <Route path="/notices" element={
+            <ProtectedRoute>
+              <Layout>
+                <div className="text-center py-12">
+                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Notices</h2>
+                  <p className="text-gray-600">Coming soon! Stay updated with announcements.</p>
+                </div>
+              </Layout>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/forums" element={
+            <ProtectedRoute>
+              <Layout>
+                <div className="text-center py-12">
+                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Forums</h2>
+                  <p className="text-gray-600">Coming soon! Join discussions with peers.</p>
+                </div>
+              </Layout>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/resources" element={
+            <ProtectedRoute>
+              <Layout>
+                <div className="text-center py-12">
+                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Resources</h2>
+                  <p className="text-gray-600">Coming soon! Share and access study materials.</p>
+                </div>
+              </Layout>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/events" element={
+            <ProtectedRoute>
+              <Layout>
+                <div className="text-center py-12">
+                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Events</h2>
+                  <p className="text-gray-600">Coming soon! Discover campus activities.</p>
+                </div>
+              </Layout>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </Router>
+    </AuthProvider>
   );
 }
 

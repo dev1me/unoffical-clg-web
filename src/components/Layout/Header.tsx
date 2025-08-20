@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Bell, Search, User, Menu, X, GraduationCap } from 'lucide-react';
-import { currentUser } from '../../lib/mockData';
+import { Bell, Search, User, Menu, X, GraduationCap, LogOut } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 
 const Header: React.FC = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const location = useLocation();
+  const { userProfile, logout } = useAuth();
 
   const navigationItems = [
     { name: 'Dashboard', path: '/dashboard' },
@@ -17,6 +18,14 @@ const Header: React.FC = () => {
   ];
 
   const isActive = (path: string) => location.pathname === path;
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error('Error logging out:', error);
+    }
+  };
 
   return (
     <header className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
@@ -71,11 +80,11 @@ const Header: React.FC = () => {
                 className="flex items-center space-x-2 p-2 rounded-md hover:bg-gray-50 transition-colors"
               >
                 <img
-                  src={currentUser.photoURL}
-                  alt={currentUser.name}
+                  src={userProfile?.avatar || `https://ui-avatars.com/api/?name=${userProfile?.name}&background=3b82f6&color=fff`}
+                  alt={userProfile?.name}
                   className="h-8 w-8 rounded-full"
                 />
-                <span className="text-sm font-medium text-gray-700">{currentUser.name}</span>
+                <span className="text-sm font-medium text-gray-700">{userProfile?.name}</span>
               </button>
 
               {isProfileOpen && (
@@ -93,7 +102,11 @@ const Header: React.FC = () => {
                     >
                       Settings
                     </Link>
-                    <button className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    <button 
+                      onClick={handleLogout}
+                      className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center"
+                    >
+                      <LogOut className="h-4 w-4 mr-2" />
                       Sign out
                     </button>
                   </div>
@@ -135,13 +148,13 @@ const Header: React.FC = () => {
           <div className="pt-4 pb-3 border-t border-gray-200">
             <div className="flex items-center px-5">
               <img
-                src={currentUser.photoURL}
-                alt={currentUser.name}
+                src={userProfile?.avatar || `https://ui-avatars.com/api/?name=${userProfile?.name}&background=3b82f6&color=fff`}
+                alt={userProfile?.name}
                 className="h-10 w-10 rounded-full"
               />
               <div className="ml-3">
-                <div className="text-base font-medium text-gray-800">{currentUser.name}</div>
-                <div className="text-sm text-gray-500">{currentUser.email}</div>
+                <div className="text-base font-medium text-gray-800">{userProfile?.name}</div>
+                <div className="text-sm text-gray-500">{userProfile?.email}</div>
               </div>
             </div>
             <div className="mt-3 space-y-1 px-2">
@@ -157,7 +170,11 @@ const Header: React.FC = () => {
               >
                 Settings
               </Link>
-              <button className="block w-full text-left px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-md">
+              <button 
+                onClick={handleLogout}
+                className="block w-full text-left px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-md flex items-center"
+              >
+                <LogOut className="h-4 w-4 mr-2" />
                 Sign out
               </button>
             </div>
