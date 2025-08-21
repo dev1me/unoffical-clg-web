@@ -1,189 +1,423 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { MessageSquare, Users, Clock, Star, Plus, Search, TrendingUp } from 'lucide-react';
-import { forumCategories, mockThreads } from '../lib/mockData';
-import { formatDate } from '../lib/utils';
+import React, { useState, useEffect } from 'react';
+import { collection, addDoc, getDocs, query, orderBy, doc, updateDoc, increment, getDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { useAuth } from '../contexts/AuthContext';
+import { ForumTopic, ForumReply } from '../types';
+import { MessageSquare, Plus, ThumbsUp, ThumbsDown, Reply, Clock, User } from 'lucide-react';
 
 const Forums: React.FC = () => {
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [topics, setTopics] = useState<ForumTopic[]>([]);
+  const [selectedTopic, setSelectedTopic] = useState<ForumTopic | null>(null);
+  const [replies, setReplies] = useState<ForumReply[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [replyContent, setReplyContent] = useState('');
+  const { userProfile } = useAuth();
 
-  const filteredThreads = mockThreads.filter(thread => {
-    const matchesCategory = selectedCategory === 'all' || thread.categoryId === selectedCategory;
-    const matchesSearch = thread.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         thread.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCategory && matchesSearch;
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    tags: ''
   });
 
-  const getCategoryName = (categoryId: string) => {
-    const category = forumCategories.find(c => c.id === categoryId);
-    return category ? category.name : 'Unknown';
+  useEffect(() => {
+    fetchTopics();
+  }, []);
+
+  const fetchTopics = async () => {
+    try {
+      const q = query(collection(db, 'forumTopics'), orderBy('timestamp', 'desc'));
+      const querySnapshot = await getDocs(q);
+      const topicsData = querySnapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      })) as ForumTopic[];
+      setTopics(topicsData);
+    } catch (error) {
+      console.error('Error fetching topics:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const getCategoryColor = (categoryId: string) => {
-    const category = forumCategories.find(c => c.id === categoryId);
-    return category ? category.color : 'bg-gray-500';
+  const fetchReplies = async (topicId: string) => {
+    try {
+      const q = query(collection(db, 'forumReplies'), orderBy('timestamp', 'asc'));
+      const querySnapshot = await getDocs(q);
+      const repliesData = querySnapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .filter(reply => reply.topicId === topicId) as ForumReply[];
+      setReplies(repliesData);
+    } catch (error) {
+      console.error('Error fetching replies:', error);
+    }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Discussion Forums</h1>
-          <p className="text-gray-600">
-            Connect with peers, ask questions, and share knowledge across different topics
-          </p>
-        </div>
-        <Link
-          to="/forums/new-thread"
-          className="mt-4 sm:mt-0 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          New Thread
-        </Link>
+  const handleCreateTopic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userProfile) return;
+
+    try {
+      const topicData = {
+        title: formData.title,
+        description: formData.description,
+        author: userProfile.uid,
+        authorName: userProfile.username,
+        timestamp: Date.now(),
+        upvotes: 0,
+        downvotes: 0,
+        replyCount: 0,
+        tags: formData.tags.split(',').map(tag => tag.trim()).filter(tag => tag)
+      };
+
+      await addDoc(collection(db, 'forumTopics'), topicData);
+      setFormData({ title: '', description: '', tags: '' });
+      setShowCreateForm(false);
+      fetchTopics();
+    } catch (error) {
+      console.error('Error creating topic:', error);
+    }
+  };
+
+  const handleReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userProfile || !selectedTopic || !replyContent.trim()) return;
+
+    try {
+      const replyData = {
+        topicId: selectedTopic.id,
+        content: replyContent,
+        author: userProfile.uid,
+        authorName: userProfile.username,
+        timestamp: Date.now(),
+        upvotes: 0,
+        downvotes: 0
+      };
+
+      await addDoc(collection(db, 'forumReplies'), replyData);
+      
+      // Update reply count
+      await updateDoc(doc(db, 'forumTopics', selectedTopic.id), {
+        replyCount: increment(1)
+      });
+
+      setReplyContent('');
+      fetchReplies(selectedTopic.id);
+      fetchTopics();
+    } catch (error) {
+      console.error('Error adding reply:', error);
+    }
+  };
+
+  const handleVote = async (type: 'upvote' | 'downvote', itemType: 'topic' | 'reply', itemId: string) => {
+    if (!userProfile) return;
+
+    try {
+      const collection_name = itemType === 'topic' ? 'forumTopics' : 'forumReplies';
+      const field = type === 'upvote' ? 'upvotes' : 'downvotes';
+      
+      await updateDoc(doc(db, collection_name, itemId), {
+        [field]: increment(1)
+      });
+
+      if (itemType === 'topic') {
+        fetchTopics();
+      } else {
+        fetchReplies(selectedTopic!.id);
+      }
+    } catch (error) {
+      console.error('Error voting:', error);
+    }
+  };
+
+  const selectTopic = (topic: ForumTopic) => {
+    setSelectedTopic(topic);
+    fetchReplies(topic.id);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center py-12">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
       </div>
+    );
+  }
 
-      {/* Categories Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {forumCategories.map(category => (
-          <div key={category.id} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
-            <div className="flex items-center space-x-3 mb-3">
-              <div className={`w-3 h-3 rounded-full ${category.color}`}></div>
-              <h3 className="font-semibold text-gray-900">{category.name}</h3>
+  if (selectedTopic) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center space-x-4">
+          <button
+            onClick={() => setSelectedTopic(null)}
+            className="text-blue-600 hover:text-blue-700 font-medium"
+          >
+            ← Back to Topics
+          </button>
+        </div>
+
+        {/* Topic Details */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="flex items-start justify-between mb-4">
+            <div className="flex-1">
+              <h1 className="text-2xl font-bold text-gray-900 mb-2">{selectedTopic.title}</h1>
+              <p className="text-gray-600 mb-4">{selectedTopic.description}</p>
+              
+              <div className="flex items-center space-x-4 text-sm text-gray-500 mb-4">
+                <div className="flex items-center space-x-1">
+                  <User className="h-4 w-4" />
+                  <span>{selectedTopic.authorName}</span>
+                </div>
+                <div className="flex items-center space-x-1">
+                  <Clock className="h-4 w-4" />
+                  <span>{new Date(selectedTopic.timestamp).toLocaleDateString()}</span>
+                </div>
+              </div>
+
+              {selectedTopic.tags.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {selectedTopic.tags.map(tag => (
+                    <span key={tag} className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
-            <p className="text-sm text-gray-600 mb-4">{category.description}</p>
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-500">{category.threadCount} threads</span>
+
+            <div className="flex items-center space-x-2">
               <button
-                onClick={() => setSelectedCategory(category.id)}
-                className="text-blue-600 hover:text-blue-700 font-medium"
+                onClick={() => handleVote('upvote', 'topic', selectedTopic.id)}
+                className="flex items-center space-x-1 px-3 py-1 rounded-md hover:bg-green-50 text-green-600 transition-colors"
               >
-                View All
+                <ThumbsUp className="h-4 w-4" />
+                <span>{selectedTopic.upvotes}</span>
+              </button>
+              <button
+                onClick={() => handleVote('downvote', 'topic', selectedTopic.id)}
+                className="flex items-center space-x-1 px-3 py-1 rounded-md hover:bg-red-50 text-red-600 transition-colors"
+              >
+                <ThumbsDown className="h-4 w-4" />
+                <span>{selectedTopic.downvotes}</span>
               </button>
             </div>
           </div>
-        ))}
-      </div>
-
-      {/* Search and Filters */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-            <input
-              type="text"
-              placeholder="Search discussions..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            />
-          </div>
-          
-          <div className="flex items-center space-x-4">
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              className="text-sm border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="all">All Categories</option>
-              {forumCategories.map(category => (
-                <option key={category.id} value={category.id}>{category.name}</option>
-              ))}
-            </select>
-          </div>
         </div>
-      </div>
 
-      {/* Threads List */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-        <div className="px-6 py-4 border-b border-gray-200">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-gray-900">
-              {selectedCategory === 'all' ? 'Recent Discussions' : `${getCategoryName(selectedCategory)} Discussions`}
-            </h2>
-            <div className="flex items-center space-x-4 text-sm text-gray-500">
-              <div className="flex items-center space-x-1">
-                <TrendingUp className="h-4 w-4" />
-                <span>Sort by Activity</span>
+        {/* Reply Form */}
+        {userProfile && (
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Add Reply</h3>
+            <form onSubmit={handleReply} className="space-y-4">
+              <textarea
+                value={replyContent}
+                onChange={(e) => setReplyContent(e.target.value)}
+                rows={4}
+                className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                placeholder="Write your reply..."
+                required
+              />
+              <button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
+              >
+                <Reply className="h-4 w-4 mr-2" />
+                Post Reply
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* Replies */}
+        <div className="space-y-4">
+          {replies.map((reply) => (
+            <div key={reply.id} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+              <div className="flex items-start justify-between">
+                <div className="flex-1">
+                  <div className="flex items-center space-x-4 text-sm text-gray-500 mb-2">
+                    <div className="flex items-center space-x-1">
+                      <User className="h-4 w-4" />
+                      <span className="font-medium">{reply.authorName}</span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <Clock className="h-4 w-4" />
+                      <span>{new Date(reply.timestamp).toLocaleDateString()}</span>
+                    </div>
+                  </div>
+                  <p className="text-gray-700">{reply.content}</p>
+                </div>
+
+                <div className="flex items-center space-x-2 ml-4">
+                  <button
+                    onClick={() => handleVote('upvote', 'reply', reply.id)}
+                    className="flex items-center space-x-1 px-2 py-1 rounded-md hover:bg-green-50 text-green-600 transition-colors"
+                  >
+                    <ThumbsUp className="h-4 w-4" />
+                    <span>{reply.upvotes}</span>
+                  </button>
+                  <button
+                    onClick={() => handleVote('downvote', 'reply', reply.id)}
+                    className="flex items-center space-x-1 px-2 py-1 rounded-md hover:bg-red-50 text-red-600 transition-colors"
+                  >
+                    <ThumbsDown className="h-4 w-4" />
+                    <span>{reply.downvotes}</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          ))}
         </div>
+      </div>
+    );
+  }
 
-        <div className="divide-y divide-gray-200">
-          {filteredThreads.length > 0 ? (
-            filteredThreads.map((thread) => (
-              <div key={thread.id} className="p-6 hover:bg-gray-50 transition-colors">
-                <div className="flex items-start space-x-4">
-                  <div className={`w-3 h-3 rounded-full mt-2 ${getCategoryColor(thread.categoryId)}`}></div>
-                  
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">Discussion Forums</h1>
+          <p className="text-gray-600">Connect with peers and share knowledge</p>
+        </div>
+        {userProfile && (
+          <button
+            onClick={() => setShowCreateForm(true)}
+            className="mt-4 sm:mt-0 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            New Topic
+          </button>
+        )}
+      </div>
+
+      {/* Create Topic Form */}
+      {showCreateForm && userProfile && (
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Create New Topic</h3>
+          <form onSubmit={handleCreateTopic} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Title</label>
+              <input
+                type="text"
+                value={formData.title}
+                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
+              <textarea
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                rows={4}
+                className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Tags (comma separated)</label>
+              <input
+                type="text"
+                value={formData.tags}
+                onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+                className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                placeholder="e.g., programming, help, discussion"
+              />
+            </div>
+            <div className="flex space-x-4">
+              <button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors"
+              >
+                Create Topic
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateForm(false);
+                  setFormData({ title: '', description: '', tags: '' });
+                }}
+                className="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded-md text-sm font-medium transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Topics List */}
+      {topics.length > 0 ? (
+        <div className="space-y-4">
+          {topics.map((topic) => (
+            <div key={topic.id} className="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow cursor-pointer" onClick={() => selectTopic(topic)}>
+              <div className="p-6">
+                <div className="flex items-start justify-between">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center space-x-2 mb-2">
-                      <Link
-                        to={`/forums/thread/${thread.id}`}
-                        className="text-lg font-semibold text-gray-900 hover:text-blue-600 transition-colors"
-                      >
-                        {thread.title}
-                      </Link>
-                      {thread.isPinned && (
-                        <Star className="h-4 w-4 text-yellow-500 fill-current" />
-                      )}
-                    </div>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-2 hover:text-blue-600 transition-colors">
+                      {topic.title}
+                    </h3>
                     
-                    <div className="flex flex-wrap gap-2 mb-3">
-                      {thread.tags.map(tag => (
-                        <span
-                          key={tag}
-                          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                    
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-4 text-sm text-gray-500">
-                        <div className="flex items-center space-x-1">
-                          <Users className="h-4 w-4" />
-                          <span>{thread.authorName}</span>
-                        </div>
-                        <div className="flex items-center space-x-1">
-                          <MessageSquare className="h-4 w-4" />
-                          <span>{thread.postCount} replies</span>
-                        </div>
-                        <div className="flex items-center space-x-1">
-                          <Clock className="h-4 w-4" />
-                          <span>Last activity {formatDate(thread.lastActivity)}</span>
-                        </div>
+                    <p className="text-gray-600 mb-4 line-clamp-2">
+                      {topic.description}
+                    </p>
+
+                    {topic.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mb-4">
+                        {topic.tags.map(tag => (
+                          <span key={tag} className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                            {tag}
+                          </span>
+                        ))}
                       </div>
-                      
-                      <span className="text-xs text-gray-400 bg-gray-100 px-2 py-1 rounded">
-                        {getCategoryName(thread.categoryId)}
-                      </span>
+                    )}
+                    
+                    <div className="flex items-center space-x-4 text-sm text-gray-500">
+                      <div className="flex items-center space-x-1">
+                        <User className="h-4 w-4" />
+                        <span>{topic.authorName}</span>
+                      </div>
+                      <div className="flex items-center space-x-1">
+                        <MessageSquare className="h-4 w-4" />
+                        <span>{topic.replyCount} replies</span>
+                      </div>
+                      <div className="flex items-center space-x-1">
+                        <Clock className="h-4 w-4" />
+                        <span>{new Date(topic.timestamp).toLocaleDateString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center space-x-2 ml-4">
+                    <div className="flex items-center space-x-1 text-green-600">
+                      <ThumbsUp className="h-4 w-4" />
+                      <span>{topic.upvotes}</span>
+                    </div>
+                    <div className="flex items-center space-x-1 text-red-600">
+                      <ThumbsDown className="h-4 w-4" />
+                      <span>{topic.downvotes}</span>
                     </div>
                   </div>
                 </div>
               </div>
-            ))
-          ) : (
-            <div className="p-12 text-center">
-              <MessageSquare className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">No discussions found</h3>
-              <p className="text-gray-500 mb-6">
-                {searchQuery ? 'Try adjusting your search terms.' : 'Be the first to start a discussion!'}
-              </p>
-              <Link
-                to="/forums/new-thread"
-                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Start New Discussion
-              </Link>
             </div>
+          ))}
+        </div>
+      ) : (
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
+          <MessageSquare className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-gray-900 mb-2">No discussions yet</h3>
+          <p className="text-gray-500 mb-6">Be the first to start a discussion!</p>
+          {userProfile && (
+            <button
+              onClick={() => setShowCreateForm(true)}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Start Discussion
+            </button>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 };

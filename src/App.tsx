@@ -6,6 +6,14 @@ import LoginForm from './components/Auth/LoginForm';
 import SignupForm from './components/Auth/SignupForm';
 import ProfileSetup from './components/Profile/ProfileSetup';
 import Dashboard from './pages/Dashboard';
+import Notices from './pages/Notices';
+import Forums from './pages/Forums';
+import Resources from './pages/Resources';
+import Events from './pages/Events';
+import Marketplace from './pages/Marketplace';
+import Placement from './pages/Placement';
+import CampusMap from './pages/CampusMap';
+import AdminPanel from './pages/AdminPanel';
 import Layout from './components/Layout/Layout';
 
 function App() {
@@ -33,14 +41,10 @@ function App() {
             </ProtectedRoute>
           } />
           
-          {/* Placeholder routes for future features */}
           <Route path="/notices" element={
             <ProtectedRoute>
               <Layout>
-                <div className="text-center py-12">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Notices</h2>
-                  <p className="text-gray-600">Coming soon! Stay updated with announcements.</p>
-                </div>
+                <Notices />
               </Layout>
             </ProtectedRoute>
           } />
@@ -48,10 +52,7 @@ function App() {
           <Route path="/forums" element={
             <ProtectedRoute>
               <Layout>
-                <div className="text-center py-12">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Forums</h2>
-                  <p className="text-gray-600">Coming soon! Join discussions with peers.</p>
-                </div>
+                <Forums />
               </Layout>
             </ProtectedRoute>
           } />
@@ -59,10 +60,7 @@ function App() {
           <Route path="/resources" element={
             <ProtectedRoute>
               <Layout>
-                <div className="text-center py-12">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Resources</h2>
-                  <p className="text-gray-600">Coming soon! Share and access study materials.</p>
-                </div>
+                <Resources />
               </Layout>
             </ProtectedRoute>
           } />
@@ -70,10 +68,39 @@ function App() {
           <Route path="/events" element={
             <ProtectedRoute>
               <Layout>
-                <div className="text-center py-12">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-4">Events</h2>
-                  <p className="text-gray-600">Coming soon! Discover campus activities.</p>
-                </div>
+                <Events />
+              </Layout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/marketplace" element={
+            <ProtectedRoute>
+              <Layout>
+                <Marketplace />
+              </Layout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/placement" element={
+            <ProtectedRoute>
+              <Layout>
+                <Placement />
+              </Layout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/map" element={
+            <ProtectedRoute>
+              <Layout>
+                <CampusMap />
+              </Layout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/admin" element={
+            <ProtectedRoute adminOnly>
+              <Layout>
+                <AdminPanel />
               </Layout>
             </ProtectedRoute>
           } />
@@ -85,4 +112,5 @@ function App() {
   );
 }
 
+// Import statements at the top
 export default App;

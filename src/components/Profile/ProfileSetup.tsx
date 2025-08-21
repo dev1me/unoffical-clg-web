@@ -6,10 +6,11 @@ import { User, GraduationCap, Calendar, Camera } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
 const profileSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
+  username: z.string().min(2, 'Username must be at least 2 characters'),
   branch: z.string().min(1, 'Please select a branch'),
   year: z.number().min(1).max(4),
-  avatar: z.string().optional()
+  photoURL: z.string().optional(),
+  bio: z.string().max(500, 'Bio must be less than 500 characters').optional()
 });
 
 type ProfileFormData = z.infer<typeof profileSchema>;
@@ -32,10 +33,11 @@ const ProfileSetup: React.FC = () => {
   const { register, handleSubmit, formState: { errors }, watch } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
-      name: userProfile?.name || '',
+      username: userProfile?.username || '',
       branch: userProfile?.branch || '',
       year: userProfile?.year || 1,
-      avatar: userProfile?.avatar || ''
+      photoURL: userProfile?.photoURL || '',
+      bio: userProfile?.bio || ''
     }
   });
 
@@ -50,7 +52,7 @@ const ProfileSetup: React.FC = () => {
     }
   };
 
-  const avatarUrl = watch('avatar');
+  const photoURL = watch('photoURL');
 
   return (
     <div className="max-w-2xl mx-auto bg-white rounded-lg shadow-lg p-8">
@@ -60,12 +62,11 @@ const ProfileSetup: React.FC = () => {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {/* Avatar Section */}
         <div className="flex flex-col items-center space-y-4">
           <div className="relative">
             <div className="w-24 h-24 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+              {photoURL ? (
+                <img src={photoURL} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
                 <User className="w-12 h-12 text-gray-400" />
               )}
@@ -79,7 +80,7 @@ const ProfileSetup: React.FC = () => {
           </div>
           <div className="w-full max-w-sm">
             <input
-              {...register('avatar')}
+              {...register('photoURL')}
               type="url"
               placeholder="Avatar URL (optional)"
               className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -89,19 +90,19 @@ const ProfileSetup: React.FC = () => {
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            Full Name
+            Username
           </label>
           <div className="relative">
             <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
             <input
-              {...register('name')}
+              {...register('username')}
               type="text"
               className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="Enter your full name"
+              placeholder="Enter your username"
             />
           </div>
-          {errors.name && (
-            <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>
+          {errors.username && (
+            <p className="mt-1 text-sm text-red-600">{errors.username.message}</p>
           )}
         </div>
 
@@ -148,6 +149,21 @@ const ProfileSetup: React.FC = () => {
               <p className="mt-1 text-sm text-red-600">{errors.year.message}</p>
             )}
           </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Bio
+          </label>
+          <textarea
+            {...register('bio')}
+            rows={4}
+            className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            placeholder="Tell us about yourself..."
+          />
+          {errors.bio && (
+            <p className="mt-1 text-sm text-red-600">{errors.bio.message}</p>
+          )}
         </div>
 
         <button

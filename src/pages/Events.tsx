@@ -1,139 +1,276 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Calendar, Plus, MapPin, Users, Clock, Filter, Search } from 'lucide-react';
-import { mockEvents } from '../lib/mockData';
-import { formatDate } from '../lib/utils';
+import React, { useState, useEffect } from 'react';
+import { collection, addDoc, getDocs, query, orderBy, doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { useAuth } from '../contexts/AuthContext';
+import { Event, RSVP } from '../types';
+import { Calendar, Plus, MapPin, Users, Clock, Edit, Trash2 } from 'lucide-react';
 
 const Events: React.FC = () => {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterType, setFilterType] = useState('all');
-  
-  const eventTypes = ['all', 'academic', 'cultural', 'technical', 'sports', 'social'];
-  
-  const filteredEvents = mockEvents.filter(event => {
-    const matchesSearch = event.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         event.description.toLowerCase().includes(searchQuery.toLowerCase());
-    // For demo, we'll show all events regardless of type filter
-    return matchesSearch;
+  const [events, setEvents] = useState<Event[]>([]);
+  const [rsvps, setRsvps] = useState<RSVP[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const { userProfile } = useAuth();
+
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    date: '',
+    endDate: '',
+    location: '',
+    club: '',
+    maxAttendees: ''
   });
 
-  const getEventStatus = (event: any) => {
+  const isAdmin = userProfile?.roles.includes('admin');
+
+  useEffect(() => {
+    fetchEvents();
+    fetchRSVPs();
+  }, []);
+
+  const fetchEvents = async () => {
+    try {
+      const q = query(collection(db, 'events'), orderBy('date', 'asc'));
+      const querySnapshot = await getDocs(q);
+      const eventsData = querySnapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      })) as Event[];
+      setEvents(eventsData);
+    } catch (error) {
+      console.error('Error fetching events:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchRSVPs = async () => {
+    try {
+      const querySnapshot = await getDocs(collection(db, 'rsvps'));
+      const rsvpsData = querySnapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      })) as RSVP[];
+      setRsvps(rsvpsData);
+    } catch (error) {
+      console.error('Error fetching RSVPs:', error);
+    }
+  };
+
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userProfile || !isAdmin) return;
+
+    try {
+      const eventData = {
+        title: formData.title,
+        description: formData.description,
+        date: new Date(formData.date).getTime(),
+        endDate: formData.endDate ? new Date(formData.endDate).getTime() : undefined,
+        location: formData.location,
+        club: formData.club,
+        organizer: userProfile.uid,
+        organizerName: userProfile.username,
+        maxAttendees: formData.maxAttendees ? parseInt(formData.maxAttendees) : undefined,
+        rsvpCount: 0,
+        createdAt: Date.now()
+      };
+
+      await addDoc(collection(db, 'events'), eventData);
+      setFormData({ title: '', description: '', date: '', endDate: '', location: '', club: '', maxAttendees: '' });
+      setShowCreateForm(false);
+      fetchEvents();
+    } catch (error) {
+      console.error('Error creating event:', error);
+    }
+  };
+
+  const handleRSVP = async (eventId: string, status: 'going' | 'interested' | 'not_going') => {
+    if (!userProfile) return;
+
+    try {
+      const rsvpData = {
+        eventId,
+        userId: userProfile.uid,
+        userName: userProfile.username,
+        status,
+        timestamp: Date.now()
+      };
+
+      await addDoc(collection(db, 'rsvps'), rsvpData);
+      
+      // Update event RSVP count
+      if (status === 'going') {
+        await updateDoc(doc(db, 'events', eventId), {
+          rsvpCount: events.find(e => e.id === eventId)?.rsvpCount + 1 || 1
+        });
+      }
+
+      fetchEvents();
+      fetchRSVPs();
+    } catch (error) {
+      console.error('Error updating RSVP:', error);
+    }
+  };
+
+  const getUserRSVP = (eventId: string) => {
+    return rsvps.find(rsvp => rsvp.eventId === eventId && rsvp.userId === userProfile?.uid);
+  };
+
+  const getEventStatus = (event: Event) => {
     const now = Date.now();
-    if (event.start > now) return 'upcoming';
-    if (event.end > now) return 'ongoing';
+    if (event.date > now) return 'upcoming';
+    if (event.endDate && event.endDate > now) return 'ongoing';
     return 'past';
   };
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'upcoming':
-        return 'bg-blue-100 text-blue-800';
-      case 'ongoing':
-        return 'bg-green-100 text-green-800';
-      case 'past':
-        return 'bg-gray-100 text-gray-800';
-      default:
-        return 'bg-gray-100 text-gray-800';
+      case 'upcoming': return 'bg-blue-100 text-blue-800';
+      case 'ongoing': return 'bg-green-100 text-green-800';
+      case 'past': return 'bg-gray-100 text-gray-800';
+      default: return 'bg-gray-100 text-gray-800';
     }
   };
 
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center py-12">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 mb-2">Campus Events</h1>
-          <p className="text-gray-600">
-            Discover and participate in exciting events happening around campus
-          </p>
+          <p className="text-gray-600">Discover and participate in exciting events</p>
         </div>
-        <Link
-          to="/events/create"
-          className="mt-4 sm:mt-0 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Create Event
-        </Link>
+        {isAdmin && (
+          <button
+            onClick={() => setShowCreateForm(true)}
+            className="mt-4 sm:mt-0 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Create Event
+          </button>
+        )}
       </div>
 
-      {/* Quick Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <div className="flex items-center">
-            <Calendar className="h-8 w-8 text-blue-600" />
-            <div className="ml-4">
-              <p className="text-2xl font-bold text-gray-900">12</p>
-              <p className="text-sm text-gray-600">This Month</p>
+      {/* Create Event Form */}
+      {showCreateForm && isAdmin && (
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Create New Event</h3>
+          <form onSubmit={handleCreateEvent} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Title</label>
+                <input
+                  type="text"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Club/Organizer</label>
+                <input
+                  type="text"
+                  value={formData.club}
+                  onChange={(e) => setFormData({ ...formData, club: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  required
+                />
+              </div>
             </div>
-          </div>
-        </div>
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <div className="flex items-center">
-            <Users className="h-8 w-8 text-green-600" />
-            <div className="ml-4">
-              <p className="text-2xl font-bold text-gray-900">1,247</p>
-              <p className="text-sm text-gray-600">Total Attendees</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <div className="flex items-center">
-            <Clock className="h-8 w-8 text-purple-600" />
-            <div className="ml-4">
-              <p className="text-2xl font-bold text-gray-900">3</p>
-              <p className="text-sm text-gray-600">Happening Now</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <div className="flex items-center">
-            <MapPin className="h-8 w-8 text-orange-600" />
-            <div className="ml-4">
-              <p className="text-2xl font-bold text-gray-900">8</p>
-              <p className="text-sm text-gray-600">Venues Active</p>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Search and Filters */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-            <input
-              type="text"
-              placeholder="Search events..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            />
-          </div>
-          
-          <div className="flex items-center space-x-4">
-            <div className="flex items-center space-x-2">
-              <Filter className="h-4 w-4 text-gray-400" />
-              <select
-                value={filterType}
-                onChange={(e) => setFilterType(e.target.value)}
-                className="text-sm border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
+              <textarea
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                rows={3}
+                className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Start Date & Time</label>
+                <input
+                  type="datetime-local"
+                  value={formData.date}
+                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">End Date & Time (Optional)</label>
+                <input
+                  type="datetime-local"
+                  value={formData.endDate}
+                  onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Max Attendees (Optional)</label>
+                <input
+                  type="number"
+                  value={formData.maxAttendees}
+                  onChange={(e) => setFormData({ ...formData, maxAttendees: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  min="1"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Location</label>
+              <input
+                type="text"
+                value={formData.location}
+                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                required
+              />
+            </div>
+
+            <div className="flex space-x-4">
+              <button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors"
               >
-                {eventTypes.map(type => (
-                  <option key={type} value={type}>
-                    {type.charAt(0).toUpperCase() + type.slice(1)} Events
-                  </option>
-                ))}
-              </select>
+                Create Event
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateForm(false);
+                  setFormData({ title: '', description: '', date: '', endDate: '', location: '', club: '', maxAttendees: '' });
+                }}
+                className="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded-md text-sm font-medium transition-colors"
+              >
+                Cancel
+              </button>
             </div>
-          </div>
+          </form>
         </div>
-      </div>
+      )}
 
       {/* Events List */}
-      {filteredEvents.length > 0 ? (
+      {events.length > 0 ? (
         <div className="space-y-4">
-          {filteredEvents.map((event) => {
+          {events.map((event) => {
             const status = getEventStatus(event);
+            const userRSVP = getUserRSVP(event.id);
+            
             return (
               <div key={event.id} className="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow">
                 <div className="p-6">
@@ -143,32 +280,30 @@ const Events: React.FC = () => {
                         <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(status)}`}>
                           {status.charAt(0).toUpperCase() + status.slice(1)}
                         </span>
-                        {event.clubName && (
+                        {event.club && (
                           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
-                            {event.clubName}
+                            {event.club}
                           </span>
                         )}
-                        {event.limits && event.rsvpCount >= event.limits && (
+                        {event.maxAttendees && event.rsvpCount >= event.maxAttendees && (
                           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
                             Full
                           </span>
                         )}
                       </div>
                       
-                      <Link to={`/events/${event.id}`}>
-                        <h3 className="text-xl font-semibold text-gray-900 hover:text-blue-600 transition-colors mb-2">
-                          {event.title}
-                        </h3>
-                      </Link>
+                      <h3 className="text-xl font-semibold text-gray-900 mb-2">
+                        {event.title}
+                      </h3>
                       
-                      <p className="text-gray-600 mb-4 line-clamp-2">
+                      <p className="text-gray-600 mb-4">
                         {event.description}
                       </p>
                       
                       <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500">
                         <div className="flex items-center space-x-1">
                           <Clock className="h-4 w-4" />
-                          <span>{formatDate(event.start)}</span>
+                          <span>{new Date(event.date).toLocaleString()}</span>
                         </div>
                         <div className="flex items-center space-x-1">
                           <MapPin className="h-4 w-4" />
@@ -177,25 +312,36 @@ const Events: React.FC = () => {
                         <div className="flex items-center space-x-1">
                           <Users className="h-4 w-4" />
                           <span>{event.rsvpCount} attending</span>
-                          {event.limits && <span>/ {event.limits}</span>}
+                          {event.maxAttendees && <span>/ {event.maxAttendees}</span>}
                         </div>
                       </div>
                     </div>
                     
                     <div className="mt-4 lg:mt-0 lg:ml-6 flex-shrink-0">
-                      <div className="flex space-x-3">
-                        <Link
-                          to={`/events/${event.id}`}
-                          className="text-blue-600 hover:text-blue-700 px-3 py-2 border border-blue-600 rounded-md text-sm font-medium transition-colors hover:bg-blue-50"
-                        >
-                          View Details
-                        </Link>
-                        {status === 'upcoming' && (
-                          <button className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors">
-                            RSVP
+                      {userProfile && status === 'upcoming' && (
+                        <div className="flex space-x-2">
+                          <button
+                            onClick={() => handleRSVP(event.id, 'going')}
+                            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                              userRSVP?.status === 'going'
+                                ? 'bg-green-600 text-white'
+                                : 'bg-green-100 text-green-700 hover:bg-green-200'
+                            }`}
+                          >
+                            Going
                           </button>
-                        )}
-                      </div>
+                          <button
+                            onClick={() => handleRSVP(event.id, 'interested')}
+                            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                              userRSVP?.status === 'interested'
+                                ? 'bg-yellow-600 text-white'
+                                : 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200'
+                            }`}
+                          >
+                            Interested
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -206,19 +352,17 @@ const Events: React.FC = () => {
       ) : (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
           <Calendar className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No events found</h3>
-          <p className="text-gray-500 mb-6">
-            {searchQuery
-              ? 'Try adjusting your search terms.'
-              : 'No events match your current filter criteria.'}
-          </p>
-          <Link
-            to="/events/create"
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Create Event
-          </Link>
+          <h3 className="text-lg font-medium text-gray-900 mb-2">No events scheduled</h3>
+          <p className="text-gray-500 mb-6">No events have been created yet.</p>
+          {isAdmin && (
+            <button
+              onClick={() => setShowCreateForm(true)}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Create First Event
+            </button>
+          )}
         </div>
       )}
     </div>

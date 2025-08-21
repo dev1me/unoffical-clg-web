@@ -1,14 +1,13 @@
-// src/components/Auth/SignupForm.tsx
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Mail, Lock, User, GraduationCap, Calendar, Eye, EyeOff } from 'lucide-react';
+import { User, Lock, GraduationCap, Calendar, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
 const signupSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
+  username: z.string().min(2, 'Username must be at least 2 characters').max(20, 'Username must be less than 20 characters'),
   email: z.string().email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
   confirmPassword: z.string(),
@@ -41,16 +40,18 @@ const SignupForm: React.FC = () => {
 
   const { register, handleSubmit, formState: { errors }, setError } = useForm<SignupFormData>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { year: 1 }, // avoid undefined
+    defaultValues: { year: 1 },
   });
 
   const onSubmit = async (data: SignupFormData) => {
     try {
       setLoading(true);
       await signup(data.email, data.password, {
-        name: data.name,
+        username: data.username,
         branch: data.branch,
         year: data.year,
+        interests: [],
+        bio: ''
       });
       navigate('/dashboard');
     } catch (err: any) {
@@ -76,26 +77,24 @@ const SignupForm: React.FC = () => {
               </div>
             )}
 
-            {/* Name */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Full Name</label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Username</label>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
                 <input
-                  {...register('name')}
+                  {...register('username')}
                   type="text"
                   className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  placeholder="Enter your full name"
+                  placeholder="Enter your username"
                 />
               </div>
-              {errors.name && <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>}
+              {errors.username && <p className="mt-1 text-sm text-red-600">{errors.username.message}</p>}
             </div>
 
-            {/* Email */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Email Address</label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
+                <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
                 <input
                   {...register('email')}
                   type="email"
@@ -106,7 +105,6 @@ const SignupForm: React.FC = () => {
               {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>}
             </div>
 
-            {/* Branch & Year */}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Branch</label>
@@ -143,7 +141,6 @@ const SignupForm: React.FC = () => {
               </div>
             </div>
 
-            {/* Password */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Password</label>
               <div className="relative">
@@ -165,7 +162,6 @@ const SignupForm: React.FC = () => {
               {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>}
             </div>
 
-            {/* Confirm Password */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Confirm Password</label>
               <div className="relative">
