@@ -1,23 +1,11 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { 
-  User as FirebaseUser,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-  GoogleAuthProvider,
-  signInWithPopup,
-  sendPasswordResetEmail
-} from 'firebase/auth';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
-import { User } from '../types';
+import { User, auth, initializeDemoData } from '../lib/localStorage';
 
 interface AuthContextType {
-  currentUser: FirebaseUser | null;
+  currentUser: User | null;
   userProfile: User | null;
   loading: boolean;
-  signup: (email: string, password: string, profileData: Omit<User, 'uid' | 'email' | 'createdAt' | 'updatedAt' | 'roles'>) => Promise<void>;
+  signup: (email: string, password: string, profileData: Omit<User, 'id' | 'email' | 'password' | 'createdAt' | 'updatedAt' | 'roles'>) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
@@ -36,98 +24,56 @@ export const useAuth = () => {
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const signup = async (email: string, password: string, profileData: Omit<User, 'uid' | 'email' | 'createdAt' | 'updatedAt' | 'roles'>) => {
-    const { user } = await createUserWithEmailAndPassword(auth, email, password);
+  useEffect(() => {
+    // Initialize demo data
+    initializeDemoData();
     
-    const profile: User = {
-      uid: user.uid,
-      email: user.email!,
-      ...profileData,
-      roles: email === 'dev@college.edu' ? ['admin', 'student'] : ['student'],
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    };
+    // Check for existing user session
+    const user = auth.getCurrentUser();
+    if (user) {
+      setCurrentUser(user);
+      setUserProfile(user);
+    }
+    setLoading(false);
+  }, []);
 
-    await setDoc(doc(db, 'users', user.uid), profile);
-    setUserProfile(profile);
+  const signup = async (email: string, password: string, profileData: Omit<User, 'id' | 'email' | 'password' | 'createdAt' | 'updatedAt' | 'roles'>) => {
+    const user = await auth.signup(email, password, profileData);
+    setCurrentUser(user);
+    setUserProfile(user);
   };
 
   const login = async (email: string, password: string) => {
-    await signInWithEmailAndPassword(auth, email, password);
+    const user = await auth.login(email, password);
+    setCurrentUser(user);
+    setUserProfile(user);
   };
 
   const loginWithGoogle = async () => {
-    const provider = new GoogleAuthProvider();
-    const { user } = await signInWithPopup(auth, provider);
-    
-    const profileDoc = await getDoc(doc(db, 'users', user.uid));
-    if (!profileDoc.exists()) {
-      const profile: User = {
-        uid: user.uid,
-        email: user.email!,
-        username: user.displayName || '',
-        photoURL: user.photoURL || '',
-        branch: '',
-        year: 1,
-        interests: [],
-        roles: user.email === 'dev@college.edu' ? ['admin', 'student'] : ['student'],
-        bio: '',
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      };
-      await setDoc(doc(db, 'users', user.uid), profile);
-      setUserProfile(profile);
-    }
+    const user = await auth.loginWithGoogle();
+    setCurrentUser(user);
+    setUserProfile(user);
   };
 
   const logout = async () => {
-    await signOut(auth);
+    await auth.logout();
+    setCurrentUser(null);
     setUserProfile(null);
   };
 
   const resetPassword = async (email: string) => {
-    await sendPasswordResetEmail(auth, email);
+    await auth.resetPassword(email);
   };
 
   const updateProfile = async (data: Partial<User>) => {
-    if (!currentUser) return;
-    
-    const updatedProfile = { 
-      ...userProfile, 
-      ...data, 
-      updatedAt: Date.now() 
-    } as User;
-    
-    await setDoc(doc(db, 'users', currentUser.uid), updatedProfile, { merge: true });
-    setUserProfile(updatedProfile);
+    const updatedUser = await auth.updateProfile(data);
+    setCurrentUser(updatedUser);
+    setUserProfile(updatedUser);
   };
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setCurrentUser(user);
-      
-      if (user) {
-        try {
-          const profileDoc = await getDoc(doc(db, 'users', user.uid));
-          if (profileDoc.exists()) {
-            setUserProfile(profileDoc.data() as User);
-          }
-        } catch (error) {
-          console.error('Error fetching user profile:', error);
-        }
-      } else {
-        setUserProfile(null);
-      }
-      
-      setLoading(false);
-    });
-
-    return unsubscribe;
-  }, []);
 
   const value = {
     currentUser,

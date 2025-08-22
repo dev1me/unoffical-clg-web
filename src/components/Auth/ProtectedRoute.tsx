@@ -14,7 +14,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, adminOnly = f
     return <Navigate to="/login" replace />;
   }
 
-  if (adminOnly && userProfile?.role !== 'admin') {
+  if (adminOnly && !userProfile?.roles.includes('admin')) {
     return <Navigate to="/dashboard" replace />;
   }
 

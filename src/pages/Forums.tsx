@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, getDocs, query, orderBy, doc, updateDoc, increment, getDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { ForumTopic, ForumReply } from '../types';
+import { ForumTopic, ForumReply, db, generateId } from '../lib/localStorage';
 import { MessageSquare, Plus, ThumbsUp, ThumbsDown, Reply, Clock, User } from 'lucide-react';
 
 const Forums: React.FC = () => {
@@ -24,14 +22,9 @@ const Forums: React.FC = () => {
     fetchTopics();
   }, []);
 
-  const fetchTopics = async () => {
+  const fetchTopics = () => {
     try {
-      const q = query(collection(db, 'forumTopics'), orderBy('timestamp', 'desc'));
-      const querySnapshot = await getDocs(q);
-      const topicsData = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as ForumTopic[];
+      const topicsData = db.read<ForumTopic>('forumTopics').sort((a, b) => b.timestamp - a.timestamp);
       setTopics(topicsData);
     } catch (error) {
       console.error('Error fetching topics:', error);
@@ -40,28 +33,26 @@ const Forums: React.FC = () => {
     }
   };
 
-  const fetchReplies = async (topicId: string) => {
+  const fetchReplies = (topicId: string) => {
     try {
-      const q = query(collection(db, 'forumReplies'), orderBy('timestamp', 'asc'));
-      const querySnapshot = await getDocs(q);
-      const repliesData = querySnapshot.docs
-        .map(doc => ({ id: doc.id, ...doc.data() }))
-        .filter(reply => reply.topicId === topicId) as ForumReply[];
+      const repliesData = db.query<ForumReply>('forumReplies', reply => reply.topicId === topicId)
+        .sort((a, b) => a.timestamp - b.timestamp);
       setReplies(repliesData);
     } catch (error) {
       console.error('Error fetching replies:', error);
     }
   };
 
-  const handleCreateTopic = async (e: React.FormEvent) => {
+  const handleCreateTopic = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userProfile) return;
 
     try {
-      const topicData = {
+      const topicData: ForumTopic = {
+        id: generateId(),
         title: formData.title,
         description: formData.description,
-        author: userProfile.uid,
+        author: userProfile.id,
         authorName: userProfile.username,
         timestamp: Date.now(),
         upvotes: 0,
@@ -70,7 +61,7 @@ const Forums: React.FC = () => {
         tags: formData.tags.split(',').map(tag => tag.trim()).filter(tag => tag)
       };
 
-      await addDoc(collection(db, 'forumTopics'), topicData);
+      db.create('forumTopics', topicData);
       setFormData({ title: '', description: '', tags: '' });
       setShowCreateForm(false);
       fetchTopics();
@@ -79,26 +70,27 @@ const Forums: React.FC = () => {
     }
   };
 
-  const handleReply = async (e: React.FormEvent) => {
+  const handleReply = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userProfile || !selectedTopic || !replyContent.trim()) return;
 
     try {
-      const replyData = {
+      const replyData: ForumReply = {
+        id: generateId(),
         topicId: selectedTopic.id,
         content: replyContent,
-        author: userProfile.uid,
+        author: userProfile.id,
         authorName: userProfile.username,
         timestamp: Date.now(),
         upvotes: 0,
         downvotes: 0
       };
 
-      await addDoc(collection(db, 'forumReplies'), replyData);
+      db.create('forumReplies', replyData);
       
       // Update reply count
-      await updateDoc(doc(db, 'forumTopics', selectedTopic.id), {
-        replyCount: increment(1)
+      db.update('forumTopics', selectedTopic.id, {
+        replyCount: selectedTopic.replyCount + 1
       });
 
       setReplyContent('');
@@ -109,21 +101,24 @@ const Forums: React.FC = () => {
     }
   };
 
-  const handleVote = async (type: 'upvote' | 'downvote', itemType: 'topic' | 'reply', itemId: string) => {
+  const handleVote = (type: 'upvote' | 'downvote', itemType: 'topic' | 'reply', itemId: string) => {
     if (!userProfile) return;
 
     try {
-      const collection_name = itemType === 'topic' ? 'forumTopics' : 'forumReplies';
+      const collection = itemType === 'topic' ? 'forumTopics' : 'forumReplies';
       const field = type === 'upvote' ? 'upvotes' : 'downvotes';
       
-      await updateDoc(doc(db, collection_name, itemId), {
-        [field]: increment(1)
-      });
+      const item = db.readById(collection, itemId);
+      if (item) {
+        db.update(collection, itemId, {
+          [field]: (item as any)[field] + 1
+        });
 
-      if (itemType === 'topic') {
-        fetchTopics();
-      } else {
-        fetchReplies(selectedTopic!.id);
+        if (itemType === 'topic') {
+          fetchTopics();
+        } else {
+          fetchReplies(selectedTopic!.id);
+        }
       }
     } catch (error) {
       console.error('Error voting:', error);

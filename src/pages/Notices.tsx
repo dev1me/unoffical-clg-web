@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc, query, orderBy } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { Notice } from '../types';
+import { Notice, db, generateId } from '../lib/localStorage';
 import { Bell, Plus, Edit, Trash2, Calendar, User, Filter } from 'lucide-react';
 
 const Notices: React.FC = () => {
@@ -25,14 +23,9 @@ const Notices: React.FC = () => {
     fetchNotices();
   }, []);
 
-  const fetchNotices = async () => {
+  const fetchNotices = () => {
     try {
-      const q = query(collection(db, 'notices'), orderBy('createdAt', 'desc'));
-      const querySnapshot = await getDocs(q);
-      const noticesData = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as Notice[];
+      const noticesData = db.read<Notice>('notices').sort((a, b) => b.createdAt - a.createdAt);
       setNotices(noticesData);
     } catch (error) {
       console.error('Error fetching notices:', error);
@@ -41,27 +34,25 @@ const Notices: React.FC = () => {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userProfile || !isAdmin) return;
 
     try {
-      const noticeData = {
+      const noticeData: Notice = {
+        id: editingNotice?.id || generateId(),
         ...formData,
         date: Date.now(),
-        postedBy: userProfile.uid,
+        postedBy: userProfile.id,
         postedByName: userProfile.username,
-        createdAt: Date.now(),
+        createdAt: editingNotice?.createdAt || Date.now(),
         updatedAt: Date.now()
       };
 
       if (editingNotice) {
-        await updateDoc(doc(db, 'notices', editingNotice.id), {
-          ...noticeData,
-          updatedAt: Date.now()
-        });
+        db.update('notices', editingNotice.id, noticeData);
       } else {
-        await addDoc(collection(db, 'notices'), noticeData);
+        db.create('notices', noticeData);
       }
 
       setFormData({ title: '', description: '', category: 'General' });
@@ -83,11 +74,11 @@ const Notices: React.FC = () => {
     setShowCreateForm(true);
   };
 
-  const handleDelete = async (noticeId: string) => {
+  const handleDelete = (noticeId: string) => {
     if (!isAdmin || !confirm('Are you sure you want to delete this notice?')) return;
 
     try {
-      await deleteDoc(doc(db, 'notices', noticeId));
+      db.delete('notices', noticeId);
       fetchNotices();
     } catch (error) {
       console.error('Error deleting notice:', error);
