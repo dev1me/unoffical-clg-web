@@ -10,7 +10,7 @@ import {
   ShoppingCart,
   Briefcase,
   Map,
-  Vote,
+  Settings,
   Zap
 } from 'lucide-react';
 
@@ -23,11 +23,10 @@ const Sidebar: React.FC = () => {
     { name: 'Forums', path: '/forums', icon: MessageSquare },
     { name: 'Resources', path: '/resources', icon: BookOpen },
     { name: 'Events', path: '/events', icon: Calendar },
-    { name: 'Clubs', path: '/clubs', icon: Users },
     { name: 'Marketplace', path: '/marketplace', icon: ShoppingCart },
-    { name: 'Placements', path: '/placements', icon: Briefcase },
+    { name: 'Placement', path: '/placement', icon: Briefcase },
     { name: 'Campus Map', path: '/map', icon: Map },
-    { name: 'Voting', path: '/voting', icon: Vote },
+    { name: 'Admin Panel', path: '/admin', icon: Settings },
   ];
 
   const isActive = (path: string) => location.pathname === path;
@@ -42,18 +41,16 @@ const Sidebar: React.FC = () => {
               <Link
                 key={item.name}
                 to={item.path}
-                className={cn(
-                  'group flex items-center px-2 py-2 text-sm font-medium rounded-md transition-colors',
+                className={`group flex items-center px-2 py-2 text-sm font-medium rounded-md transition-colors ${
                   isActive(item.path)
                     ? 'bg-blue-50 text-blue-600'
                     : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                )}
+                }`}
               >
                 <Icon
-                  className={cn(
-                    'mr-3 flex-shrink-0 h-5 w-5',
+                  className={`mr-3 flex-shrink-0 h-5 w-5 ${
                     isActive(item.path) ? 'text-blue-500' : 'text-gray-400 group-hover:text-gray-500'
-                  )}
+                  }`}
                 />
                 {item.name}
               </Link>
@@ -88,9 +85,5 @@ const Sidebar: React.FC = () => {
     </aside>
   );
 };
-
-function cn(...inputs: any[]) {
-  return inputs.filter(Boolean).join(' ');
-}
 
 export default Sidebar;

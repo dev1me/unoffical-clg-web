@@ -43,12 +43,11 @@ const Header: React.FC = () => {
               <Link
                 key={item.name}
                 to={item.path}
-                className={cn(
-                  'px-3 py-2 text-sm font-medium rounded-md transition-colors',
+                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
                   isActive(item.path)
                     ? 'text-blue-600 bg-blue-50'
                     : 'text-gray-700 hover:text-blue-600 hover:bg-gray-50'
-                )}
+                }`}
               >
                 {item.name}
               </Link>
@@ -80,11 +79,11 @@ const Header: React.FC = () => {
                 className="flex items-center space-x-2 p-2 rounded-md hover:bg-gray-50 transition-colors"
               >
                 <img
-                  src={userProfile?.avatar || `https://ui-avatars.com/api/?name=${userProfile?.name}&background=3b82f6&color=fff`}
-                  alt={userProfile?.name}
+                  src={userProfile?.photoURL || `https://ui-avatars.com/api/?name=${userProfile?.username}&background=3b82f6&color=fff`}
+                  alt={userProfile?.username}
                   className="h-8 w-8 rounded-full"
                 />
-                <span className="text-sm font-medium text-gray-700">{userProfile?.name}</span>
+                <span className="text-sm font-medium text-gray-700">{userProfile?.username}</span>
               </button>
 
               {isProfileOpen && (
@@ -133,12 +132,11 @@ const Header: React.FC = () => {
               <Link
                 key={item.name}
                 to={item.path}
-                className={cn(
-                  'block px-3 py-2 text-base font-medium rounded-md transition-colors',
+                className={`block px-3 py-2 text-base font-medium rounded-md transition-colors ${
                   isActive(item.path)
                     ? 'text-blue-600 bg-blue-50'
                     : 'text-gray-700 hover:text-blue-600 hover:bg-gray-50'
-                )}
+                }`}
                 onClick={() => setIsMobileMenuOpen(false)}
               >
                 {item.name}
@@ -148,12 +146,12 @@ const Header: React.FC = () => {
           <div className="pt-4 pb-3 border-t border-gray-200">
             <div className="flex items-center px-5">
               <img
-                src={userProfile?.avatar || `https://ui-avatars.com/api/?name=${userProfile?.name}&background=3b82f6&color=fff`}
-                alt={userProfile?.name}
+                src={userProfile?.photoURL || `https://ui-avatars.com/api/?name=${userProfile?.username}&background=3b82f6&color=fff`}
+                alt={userProfile?.username}
                 className="h-10 w-10 rounded-full"
               />
               <div className="ml-3">
-                <div className="text-base font-medium text-gray-800">{userProfile?.name}</div>
+                <div className="text-base font-medium text-gray-800">{userProfile?.username}</div>
                 <div className="text-sm text-gray-500">{userProfile?.email}</div>
               </div>
             </div>
@@ -184,9 +182,5 @@ const Header: React.FC = () => {
     </header>
   );
 };
-
-function cn(...inputs: any[]) {
-  return inputs.filter(Boolean).join(' ');
-}
 
 export default Header;
