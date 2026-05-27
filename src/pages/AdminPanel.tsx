@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { collection, getDocs, deleteDoc, doc, updateDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { User, Notice, ForumTopic, Resource, Event, MarketplaceItem } from '../types';
+import { User, Notice, ForumTopic, Resource, Event, MarketplaceItem, db } from '../lib/localStorage';
 import { 
   Users, 
   Bell, 
@@ -14,8 +12,7 @@ import {
   Edit, 
   Eye,
   BarChart3,
-  Shield,
-  Settings
+  Shield
 } from 'lucide-react';
 
 const AdminPanel: React.FC = () => {
@@ -37,23 +34,14 @@ const AdminPanel: React.FC = () => {
     }
   }, [isAdmin]);
 
-  const fetchAllData = async () => {
+  const fetchAllData = () => {
     try {
-      const [usersSnap, noticesSnap, topicsSnap, resourcesSnap, eventsSnap, marketplaceSnap] = await Promise.all([
-        getDocs(collection(db, 'users')),
-        getDocs(collection(db, 'notices')),
-        getDocs(collection(db, 'forumTopics')),
-        getDocs(collection(db, 'resources')),
-        getDocs(collection(db, 'events')),
-        getDocs(collection(db, 'marketplace'))
-      ]);
-
-      setUsers(usersSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as User[]);
-      setNotices(noticesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Notice[]);
-      setTopics(topicsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as ForumTopic[]);
-      setResources(resourcesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Resource[]);
-      setEvents(eventsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Event[]);
-      setMarketplaceItems(marketplaceSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as MarketplaceItem[]);
+      setUsers(db.read<User>('users'));
+      setNotices(db.read<Notice>('notices'));
+      setTopics(db.read<ForumTopic>('forumTopics'));
+      setResources(db.read<Resource>('resources'));
+      setEvents(db.read<Event>('events'));
+      setMarketplaceItems(db.read<MarketplaceItem>('marketplace'));
     } catch (error) {
       console.error('Error fetching admin data:', error);
     } finally {
@@ -61,20 +49,20 @@ const AdminPanel: React.FC = () => {
     }
   };
 
-  const handleDeleteItem = async (collection_name: string, itemId: string) => {
+  const handleDeleteItem = (collectionName: 'users' | 'notices' | 'forumTopics' | 'resources' | 'events' | 'marketplace', itemId: string) => {
     if (!confirm('Are you sure you want to delete this item?')) return;
 
     try {
-      await deleteDoc(doc(db, collection_name, itemId));
+      db.delete<{ id: string }>(collectionName, itemId);
       fetchAllData();
     } catch (error) {
       console.error('Error deleting item:', error);
     }
   };
 
-  const handleApproveMarketplaceItem = async (itemId: string) => {
+  const handleApproveMarketplaceItem = (itemId: string) => {
     try {
-      await updateDoc(doc(db, 'marketplace', itemId), {
+      db.update<MarketplaceItem>('marketplace', itemId, {
         status: 'available'
       });
       fetchAllData();
@@ -227,7 +215,7 @@ const AdminPanel: React.FC = () => {
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {users.map((user) => (
-                      <tr key={user.uid}>
+                      <tr key={user.id}>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="flex items-center">
                             <img
@@ -253,7 +241,7 @@ const AdminPanel: React.FC = () => {
                             <Edit className="h-4 w-4" />
                           </button>
                           <button 
-                            onClick={() => handleDeleteItem('users', user.uid)}
+                            onClick={() => handleDeleteItem('users', user.id)}
                             className="text-red-600 hover:text-red-900"
                           >
                             <Trash2 className="h-4 w-4" />

@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc, increment } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { Resource } from '../types';
-import { BookOpen, Upload, Download, Search, Filter, Eye, Star, Clock, ExternalLink } from 'lucide-react';
+import { Resource, db, generateId } from '../lib/localStorage';
+import { BookOpen, Upload, Download, Search, Filter, Star, Clock, ExternalLink } from 'lucide-react';
 
 const Resources: React.FC = () => {
   const [resources, setResources] = useState<Resource[]>([]);
@@ -28,14 +26,11 @@ const Resources: React.FC = () => {
     fetchResources();
   }, []);
 
-  const fetchResources = async () => {
+  const fetchResources = () => {
     try {
-      const q = query(collection(db, 'resources'), orderBy('createdAt', 'desc'));
-      const querySnapshot = await getDocs(q);
-      const resourcesData = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as Resource[];
+      const resourcesData = db
+        .read<Resource>('resources')
+        .sort((a, b) => b.createdAt - a.createdAt);
       setResources(resourcesData);
     } catch (error) {
       console.error('Error fetching resources:', error);
@@ -49,20 +44,21 @@ const Resources: React.FC = () => {
     if (!userProfile) return;
 
     try {
-      const resourceData = {
+      const resourceData: Resource = {
+        id: generateId(),
         title: formData.title,
         description: formData.description,
         type: formData.type,
         url: formData.url,
         subject: formData.subject,
         tags: formData.tags.split(',').map(tag => tag.trim()).filter(tag => tag),
-        uploadedBy: userProfile.uid,
+        uploadedBy: userProfile.id,
         uploaderName: userProfile.username,
         downloadCount: 0,
         createdAt: Date.now()
       };
 
-      await addDoc(collection(db, 'resources'), resourceData);
+      db.create('resources', resourceData);
       setFormData({ title: '', description: '', type: 'pdf', url: '', subject: '', tags: '' });
       setShowUploadForm(false);
       fetchResources();
@@ -71,10 +67,13 @@ const Resources: React.FC = () => {
     }
   };
 
-  const handleDownload = async (resourceId: string) => {
+  const handleDownload = (resourceId: string) => {
     try {
-      await updateDoc(doc(db, 'resources', resourceId), {
-        downloadCount: increment(1)
+      const resource = db.readById<Resource>('resources', resourceId);
+      if (!resource) return;
+
+      db.update<Resource>('resources', resourceId, {
+        downloadCount: resource.downloadCount + 1
       });
       fetchResources();
     } catch (error) {
