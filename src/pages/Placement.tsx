@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc, arrayUnion, arrayRemove } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { Company, PlacementOpportunity } from '../types';
+import { Company, PlacementOpportunity, db, generateId } from '../lib/localStorage';
 import { Briefcase, Plus, Building, Users, Calendar, DollarSign, CheckCircle, Star } from 'lucide-react';
 
 const Placement: React.FC = () => {
@@ -37,28 +35,22 @@ const Placement: React.FC = () => {
     fetchOpportunities();
   }, []);
 
-  const fetchCompanies = async () => {
+  const fetchCompanies = () => {
     try {
-      const q = query(collection(db, 'companies'), orderBy('createdAt', 'desc'));
-      const querySnapshot = await getDocs(q);
-      const companiesData = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as Company[];
+      const companiesData = db
+        .read<Company>('companies')
+        .sort((a, b) => b.createdAt - a.createdAt);
       setCompanies(companiesData);
     } catch (error) {
       console.error('Error fetching companies:', error);
     }
   };
 
-  const fetchOpportunities = async () => {
+  const fetchOpportunities = () => {
     try {
-      const q = query(collection(db, 'placements'), orderBy('createdAt', 'desc'));
-      const querySnapshot = await getDocs(q);
-      const opportunitiesData = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as PlacementOpportunity[];
+      const opportunitiesData = db
+        .read<PlacementOpportunity>('placements')
+        .sort((a, b) => b.createdAt - a.createdAt);
       setOpportunities(opportunitiesData);
     } catch (error) {
       console.error('Error fetching opportunities:', error);
@@ -72,12 +64,13 @@ const Placement: React.FC = () => {
     if (!isAdmin) return;
 
     try {
-      const companyData = {
+      const companyData: Company = {
+        id: generateId(),
         ...companyForm,
         createdAt: Date.now()
       };
 
-      await addDoc(collection(db, 'companies'), companyData);
+      db.create('companies', companyData);
       setCompanyForm({ name: '', description: '', website: '', logo: '' });
       setShowCreateCompany(false);
       fetchCompanies();
@@ -94,7 +87,8 @@ const Placement: React.FC = () => {
       const selectedCompany = companies.find(c => c.id === opportunityForm.companyId);
       if (!selectedCompany) return;
 
-      const opportunityData = {
+      const opportunityData: PlacementOpportunity = {
+        id: generateId(),
         companyId: opportunityForm.companyId,
         companyName: selectedCompany.name,
         role: opportunityForm.role,
@@ -107,7 +101,7 @@ const Placement: React.FC = () => {
         createdAt: Date.now()
       };
 
-      await addDoc(collection(db, 'placements'), opportunityData);
+      db.create('placements', opportunityData);
       setOpportunityForm({ companyId: '', role: '', package: '', eligibility: '', description: '', requirements: '', applicationDeadline: '' });
       setShowCreateOpportunity(false);
       fetchOpportunities();
@@ -123,12 +117,12 @@ const Placement: React.FC = () => {
       const opportunity = opportunities.find(o => o.id === opportunityId);
       if (!opportunity) return;
 
-      const isInterested = opportunity.interestedStudents.includes(userProfile.uid);
-      
-      await updateDoc(doc(db, 'placements', opportunityId), {
-        interestedStudents: isInterested 
-          ? arrayRemove(userProfile.uid)
-          : arrayUnion(userProfile.uid)
+      const isInterested = opportunity.interestedStudents.includes(userProfile.id);
+
+      db.update<PlacementOpportunity>('placements', opportunityId, {
+        interestedStudents: isInterested
+          ? opportunity.interestedStudents.filter((studentId) => studentId !== userProfile.id)
+          : [...opportunity.interestedStudents, userProfile.id]
       });
 
       fetchOpportunities();
@@ -387,7 +381,7 @@ const Placement: React.FC = () => {
       {opportunities.length > 0 ? (
         <div className="space-y-4">
           {opportunities.map((opportunity) => {
-            const isInterested = userProfile && opportunity.interestedStudents.includes(userProfile.uid);
+            const isInterested = userProfile && opportunity.interestedStudents.includes(userProfile.id);
             const deadlinePassed = isDeadlinePassed(opportunity.applicationDeadline);
             
             return (

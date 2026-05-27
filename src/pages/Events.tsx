@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, getDocs, query, orderBy, doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { Event, RSVP } from '../types';
-import { Calendar, Plus, MapPin, Users, Clock, Edit, Trash2 } from 'lucide-react';
+import { Event, RSVP, db, generateId } from '../lib/localStorage';
+import { Calendar, Plus, MapPin, Users, Clock } from 'lucide-react';
 
 const Events: React.FC = () => {
   const [events, setEvents] = useState<Event[]>([]);
@@ -29,14 +27,11 @@ const Events: React.FC = () => {
     fetchRSVPs();
   }, []);
 
-  const fetchEvents = async () => {
+  const fetchEvents = () => {
     try {
-      const q = query(collection(db, 'events'), orderBy('date', 'asc'));
-      const querySnapshot = await getDocs(q);
-      const eventsData = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as Event[];
+      const eventsData = db
+        .read<Event>('events')
+        .sort((a, b) => a.date - b.date);
       setEvents(eventsData);
     } catch (error) {
       console.error('Error fetching events:', error);
@@ -45,13 +40,9 @@ const Events: React.FC = () => {
     }
   };
 
-  const fetchRSVPs = async () => {
+  const fetchRSVPs = () => {
     try {
-      const querySnapshot = await getDocs(collection(db, 'rsvps'));
-      const rsvpsData = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as RSVP[];
+      const rsvpsData = db.read<RSVP>('rsvps');
       setRsvps(rsvpsData);
     } catch (error) {
       console.error('Error fetching RSVPs:', error);
@@ -63,21 +54,22 @@ const Events: React.FC = () => {
     if (!userProfile || !isAdmin) return;
 
     try {
-      const eventData = {
+      const eventData: Event = {
+        id: generateId(),
         title: formData.title,
         description: formData.description,
         date: new Date(formData.date).getTime(),
         endDate: formData.endDate ? new Date(formData.endDate).getTime() : undefined,
         location: formData.location,
         club: formData.club,
-        organizer: userProfile.uid,
+        organizer: userProfile.id,
         organizerName: userProfile.username,
         maxAttendees: formData.maxAttendees ? parseInt(formData.maxAttendees) : undefined,
         rsvpCount: 0,
         createdAt: Date.now()
       };
 
-      await addDoc(collection(db, 'events'), eventData);
+      db.create('events', eventData);
       setFormData({ title: '', description: '', date: '', endDate: '', location: '', club: '', maxAttendees: '' });
       setShowCreateForm(false);
       fetchEvents();
@@ -90,22 +82,39 @@ const Events: React.FC = () => {
     if (!userProfile) return;
 
     try {
-      const rsvpData = {
-        eventId,
-        userId: userProfile.uid,
-        userName: userProfile.username,
-        status,
-        timestamp: Date.now()
-      };
+      const existingRSVP = rsvps.find(
+        (rsvp) => rsvp.eventId === eventId && rsvp.userId === userProfile.id
+      );
+      const event = events.find((entry) => entry.id === eventId);
+      if (!event) return;
 
-      await addDoc(collection(db, 'rsvps'), rsvpData);
-      
-      // Update event RSVP count
-      if (status === 'going') {
-        await updateDoc(doc(db, 'events', eventId), {
-          rsvpCount: events.find(e => e.id === eventId)?.rsvpCount + 1 || 1
+      let nextCount = event.rsvpCount;
+
+      if (existingRSVP) {
+        if (existingRSVP.status !== 'going' && status === 'going') nextCount += 1;
+        if (existingRSVP.status === 'going' && status !== 'going') nextCount = Math.max(0, nextCount - 1);
+
+        db.update<RSVP>('rsvps', existingRSVP.id, {
+          status,
+          timestamp: Date.now()
         });
+      } else {
+        const rsvpData: RSVP = {
+          id: generateId(),
+          eventId,
+          userId: userProfile.id,
+          userName: userProfile.username,
+          status,
+          timestamp: Date.now()
+        };
+
+        if (status === 'going') nextCount += 1;
+        db.create('rsvps', rsvpData);
       }
+
+      db.update<Event>('events', eventId, {
+        rsvpCount: nextCount
+      });
 
       fetchEvents();
       fetchRSVPs();
@@ -115,7 +124,7 @@ const Events: React.FC = () => {
   };
 
   const getUserRSVP = (eventId: string) => {
-    return rsvps.find(rsvp => rsvp.eventId === eventId && rsvp.userId === userProfile?.uid);
+    return rsvps.find((rsvp) => rsvp.eventId === eventId && rsvp.userId === userProfile?.id);
   };
 
   const getEventStatus = (event: Event) => {

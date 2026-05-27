@@ -100,7 +100,7 @@ export interface MarketplaceItem {
   sellerId: string;
   sellerName: string;
   sellerContact: string;
-  status: 'available' | 'sold' | 'reserved';
+  status: 'available' | 'pending' | 'sold' | 'reserved';
   createdAt: number;
 }
 

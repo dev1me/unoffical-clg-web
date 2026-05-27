@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, getDocs, query, orderBy, updateDoc, doc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { MarketplaceItem } from '../types';
-import { ShoppingCart, Plus, Search, Filter, MessageCircle, Eye, Star } from 'lucide-react';
+import { MarketplaceItem, db, generateId } from '../lib/localStorage';
+import { ShoppingCart, Plus, Search, Filter, MessageCircle, Eye } from 'lucide-react';
 
 const Marketplace: React.FC = () => {
   const [items, setItems] = useState<MarketplaceItem[]>([]);
@@ -32,14 +30,11 @@ const Marketplace: React.FC = () => {
     fetchItems();
   }, []);
 
-  const fetchItems = async () => {
+  const fetchItems = () => {
     try {
-      const q = query(collection(db, 'marketplace'), orderBy('createdAt', 'desc'));
-      const querySnapshot = await getDocs(q);
-      const itemsData = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as MarketplaceItem[];
+      const itemsData = db
+        .read<MarketplaceItem>('marketplace')
+        .sort((a, b) => b.createdAt - a.createdAt);
       setItems(itemsData);
     } catch (error) {
       console.error('Error fetching marketplace items:', error);
@@ -53,21 +48,22 @@ const Marketplace: React.FC = () => {
     if (!userProfile) return;
 
     try {
-      const itemData = {
+      const itemData: MarketplaceItem = {
+        id: generateId(),
         name: formData.name,
         description: formData.description,
         price: formData.price ? parseFloat(formData.price) : undefined,
         category: formData.category,
         condition: formData.condition,
         images: formData.images ? formData.images.split(',').map(url => url.trim()) : [],
-        sellerId: userProfile.uid,
+        sellerId: userProfile.id,
         sellerName: userProfile.username,
         sellerContact: formData.sellerContact,
-        status: isAdmin ? 'available' : 'available', // Auto-approve for now
+        status: isAdmin ? 'available' : 'pending',
         createdAt: Date.now()
       };
 
-      await addDoc(collection(db, 'marketplace'), itemData);
+      db.create('marketplace', itemData);
       setFormData({ name: '', description: '', price: '', category: 'books', condition: 'good', images: '', sellerContact: '' });
       setShowCreateForm(false);
       fetchItems();
@@ -225,7 +221,7 @@ const Marketplace: React.FC = () => {
                 <label className="block text-sm font-medium text-gray-700 mb-2">Condition</label>
                 <select
                   value={formData.condition}
-                  onChange={(e) => setFormData({ ...formData, condition: e.target.value as any })}
+                  onChange={(e) => setFormData({ ...formData, condition: e.target.value as MarketplaceItem['condition'] })}
                   className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 >
                   {conditions.map(condition => (
